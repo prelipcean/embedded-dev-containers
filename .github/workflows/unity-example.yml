@@ -1,0 +1,29 @@
+name: Unity C example
+
+on:
+  push:
+    paths:
+      - 'testing/c-cpp/unity/**'
+      - '.github/workflows/unity-example.yml'
+  pull_request:
+    paths:
+      - 'testing/c-cpp/unity/**'
+
+jobs:
+  unity-basic:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Unity test image
+        run: |
+          docker build -t testing-c-unity testing/c-cpp/unity
+
+      - name: Run Unity example tests
+        run: |
+          docker run --rm \
+            -v "$PWD":/work \
+            -w /work/testing/c-cpp/unity/examples/basic/test \
+            testing-c-unity \
+            make run
