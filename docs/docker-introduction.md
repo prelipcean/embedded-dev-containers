@@ -590,15 +590,178 @@ docker inspect <container> | grep Restart
 
 ## System Cleanup
 
+Docker can consume significant disk space. Use these commands to monitor and reclaim space.
+
+### docker system df
+
+Check Docker disk usage:
+
+```bash
+# Show disk usage summary
+docker system df
+
+# Show detailed breakdown (lists each image, container, volume)
+docker system df -v
+```
+
+**Example output:**
+```
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          5         3         8.5GB     3.2GB (37%)
+Containers      3         1         125MB     100MB (80%)
+Local Volumes   2         1         500MB     250MB (50%)
+Build Cache     10        0         1.2GB     1.2GB (100%)
+```
+
+**Understanding the output:**
+- **ACTIVE**: Resources currently in use (won't be deleted by prune)
+- **RECLAIMABLE**: Space that can be freed up
+
+---
+
+### Step-by-Step Cleanup
+
+#### Step 1: Check Current Usage
+
+```bash
+docker system df
+```
+
+#### Step 2: Remove Unused Images
+
+```bash
+# Remove only dangling images (untagged, intermediate layers)
+docker image prune
+
+# Remove ALL unused images (not used by any container)
+docker image prune -a
+
+# Skip confirmation prompt
+docker image prune -a -f
+```
+
+> ⚠️ **Common Gotcha: "0B reclaimed" after prune**
+> 
+> If `docker image prune` reports "Total reclaimed space: 0B" but `docker system df` 
+> still shows reclaimable space, it's because your images are **tagged** (like 
+> `ubuntu:22.04`, `my-image:latest`). The basic `prune` only removes **dangling** 
+> (untagged) images!
+> 
+> **Solution**: Use `docker image prune -a` to remove ALL unused tagged images.
+
+**Dangling vs Unused Images:**
+
+| Type | Description | Removed by |
+|------|-------------|------------|
+| **Dangling** | Untagged images (no name:tag), usually leftover build layers | `docker image prune` |
+| **Unused** | Tagged images not used by any container | `docker image prune -a` |
+
+**Example scenario:**
+```bash
+# You have these images:
+docker images
+# IMAGE                  SIZE
+# linux-dd:latest        5.36GB
+# uboot-dev:latest       2.29GB
+# ubuntu:22.04           119MB
+
+# This removes NOTHING (no dangling images):
+docker image prune
+# Total reclaimed space: 0B
+
+# This removes ALL unused images:
+docker image prune -a
+# Total reclaimed space: 7.77GB
+```
+
+#### Step 3: Remove Build Cache
+
+> ⚠️ **Important**: `docker image prune` does NOT remove build cache!
+
+Build cache can be **huge** (10-20GB+) and is NOT removed by `docker system prune`!
+
+```bash
+# Check build cache size
+docker system df
+# Build Cache     45        0         13.45GB   0B
+
+# Note: "0B reclaimable" is misleading - you CAN still clear it!
+
+# Remove unused build cache
+docker builder prune
+
+# Remove ALL build cache (including cached layers)
+docker builder prune -a
+
+# Skip confirmation
+docker builder prune -a -f
+```
+
+> 💡 **Why does Build Cache show "0B reclaimable"?**
+> 
+> Docker considers cached layers "potentially useful" for future builds. 
+> Use `docker builder prune -a` to force removal of ALL cache.
+
+#### Step 4: Verify Cleanup
+
+```bash
+docker system df
+```
+
+---
+
+### Keeping Specific Images (Don't Delete)
+
+To prevent important images from being deleted:
+
+#### Method 1: Tag Images You Want to Keep
+
+```bash
+# Tag an image to mark it as important
+docker tag ubuntu:22.04 my-base:keep
+
+# When pruning, tagged images are preserved if in use
+```
+
+#### Method 2: Use Filters to Exclude Images
+
+```bash
+# Remove images older than 24 hours, but keep recent ones
+docker image prune -a --filter "until=24h"
+
+# Remove images except those with a specific label
+docker image prune -a --filter "label!=keep=true"
+```
+
+#### Method 3: Keep Images by Running a Container
+
+```bash
+# Images used by containers (even stopped) are NOT deleted by prune
+# Create a stopped container to "pin" an image:
+docker create --name keep-ubuntu ubuntu:22.04
+```
+
+#### Method 4: Selective Deletion (Manual)
+
+```bash
+# List all images with their IDs
+docker images
+
+# Delete specific images by ID (keep the rest)
+docker rmi <image-id-1> <image-id-2>
+```
+
+---
+
 ### docker system prune
 
-Removes unused resources:
+Removes multiple resource types at once:
 
 ```bash
 # Remove stopped containers, unused networks, dangling images
 docker system prune
 
-# Also remove unused volumes (CAUTION!)
+# Also remove unused volumes (CAUTION - data loss!)
 docker system prune --volumes
 
 # Remove ALL unused images (not just dangling)
@@ -609,11 +772,68 @@ docker system prune -f
 ```
 
 **What it removes:**
-- ✓ Stopped containers
-- ✓ Unused networks
-- ✓ Dangling images
-- ✓ Build cache
-- ✗ Volumes (unless `--volumes` flag)
+| Resource | Removed by `prune` | Removed by `prune -a` |
+|----------|-------------------|----------------------|
+| Stopped containers | ✓ | ✓ |
+| Unused networks | ✓ | ✓ |
+| Dangling images | ✓ | ✓ |
+| ALL unused images | ✗ | ✓ |
+| Build cache | ✓ | ✓ |
+| Volumes | ✗ (use `--volumes`) | ✗ (use `--volumes`) |
+
+---
+
+### Complete Cleanup (Nuclear Option)
+
+> ⚠️ **WARNING**: This removes EVERYTHING except running containers!
+
+```bash
+# Remove all unused images, containers, networks, and build cache
+docker system prune -a -f
+
+# Also remove build cache completely
+docker builder prune -a -f
+
+# Also remove all volumes (DANGEROUS - removes data!)
+docker volume prune -f
+
+# Verify everything is cleaned
+docker system df
+```
+
+---
+
+### Safe Cleanup Script
+
+Here's a safe cleanup that preserves important resources:
+
+```bash
+#!/bin/bash
+# safe-docker-cleanup.sh
+
+echo "=== Docker Disk Usage Before ==="
+docker system df
+
+echo ""
+echo "=== Removing stopped containers ==="
+docker container prune -f
+
+echo ""
+echo "=== Removing dangling images only ==="
+docker image prune -f
+
+echo ""
+echo "=== Removing unused build cache ==="
+docker builder prune -f
+
+echo ""
+echo "=== Docker Disk Usage After ==="
+docker system df
+
+echo ""
+echo "To remove ALL unused images: docker image prune -a -f"
+echo "To remove ALL build cache:   docker builder prune -a -f"
+```
 
 ---
 

@@ -48,7 +48,7 @@ Each container is isolated — you can have multiple versions of compilers witho
 | Linux Drivers | `linux_dd/` | ✅ Ready | Kernel module development |
 | Yocto | `yocto/` | 🔜 Planned | Custom Linux distro builder |
 | Buildroot | `buildroot/` | 🔜 Planned | Lightweight embedded Linux |
-| Zephyr | `zephyr/` | 🔜 Planned | Real-time OS for microcontrollers |
+| Zephyr | `zephyr/` |  ✅ Ready | Real-time OS for microcontrollers |
 | FreeRTOS | `freertos/` | 🔜 Planned | Popular embedded RTOS |
 | Bare metal | `baremetal/` | 🔜 Planned | No-OS toolchains |
 | Rust | `rust/` | 🔜 Planned | Embedded Rust development |
