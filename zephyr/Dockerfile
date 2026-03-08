@@ -10,8 +10,8 @@
 
 ## SETTINGS ##
 
-# Ubuntu base image (22.04 LTS required for Zephyr)
-ARG UBUNTU_VERSION=22.04
+# Ubuntu base image (24.04 LTS provides Python 3.12 required for Zephyr 4.x)
+ARG UBUNTU_VERSION=24.04
 
 # Zephyr SDK version
 ARG ZEPHYR_SDK_VERSION=0.17.0
@@ -127,6 +127,11 @@ ENV LANG=en_US.UTF-8
 ENV LC_ALL=en_US.UTF-8
 
 ###############################################################################
+# Configure Git to trust mounted directories (fixes dubious ownership errors)
+###############################################################################
+RUN git config --global --add safe.directory '*'
+
+###############################################################################
 # Create Python virtual environment and install west
 ###############################################################################
 ENV VENV_PATH=${VENV_PATH}
@@ -147,7 +152,8 @@ RUN python3 -m venv ${VENV_PATH} && \
         pyelftools \
         pylint \
         anytree \
-        intelhex
+        intelhex \
+        esptool>=5.0.2
 
 ###############################################################################
 # Set up workspace directories
@@ -173,7 +179,8 @@ RUN cd /tmp && \
     ./setup.sh -t arm-zephyr-eabi && \
     ./setup.sh -t riscv64-zephyr-elf && \
     ./setup.sh -t x86_64-zephyr-elf && \
-    ./setup.sh -t xtensa-espressif_esp32_zephyr-elf
+    ./setup.sh -t xtensa-espressif_esp32_zephyr-elf && \
+    ./setup.sh -t xtensa-espressif_esp32s3_zephyr-elf
 
 ###############################################################################
 # Environment variables for Zephyr

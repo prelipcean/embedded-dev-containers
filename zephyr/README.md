@@ -75,7 +75,7 @@ docker build -t zephyr-dev:latest .
 
 ```bash
 docker run -it --rm \
-    -v $(pwd)/projects:/workspace/projects \
+    -v $(pwd)/projects:/workspace \
     --name zephyr \
     zephyr-dev:latest
 ```
